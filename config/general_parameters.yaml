@@ -1,0 +1,91 @@
+dataset_folder: '/media/arvc/DATOS/Juanjo/Datasets/kitti-360/KITTI-360' ###'/media/arvc/Extreme SSD/kitti-360/KITTI-360'
+train_sequences: ["0000", "0002", "0004", "0005", "0006", "0007", "0008", "0009", "0010"]
+validation_sequences: ["0000", "0003"]
+urban_evaluation_sequences: ["0000"]
+highway_evaluation_sequences: ["0003"]
+# test_sequences: ["0007", "0018"]
+urban_test_sequences: ["0018"]
+highway_test_sequences: ["0007"]
+
+input_image: 'equirectangular_dav2_inpainted' #depth_image' 
+input_lidar: 'velodyne_depth'
+sem_image: 'equirectangular_segformer_semantic_cropped'
+sem_lidar: 'velodyne_spherical_semantics_MinkUNet_vertically_inpainted_flipped'
+intensity_image: 'equirectangular_image_cropped'
+intensity_lidar: 'velodyne_remission_flipped'
+
+input_2D: 'data_2d_raw'
+input_3D: 'data_3d_raw'
+data_2D: 'data_rgb'
+data_3D: 'data'
+use_3_channels: False
+combine_with_intensity: False
+use_semantic_depth: False
+use_semantic_depth_intensity: False
+use_semantic_intensity: False
+use_depth_intensity: False
+
+output_image:
+  width: 4096
+  height: 2048
+
+cuda_device: 'cuda:0' # 'cuda:0' or 'cuda:1'
+fusion_method: 'early' # or 'late'
+use_rgb: True
+use_cloud: True
+image_path: '/media/arvc/DATOS/Juanjo/Datasets/benchmark_datasets/images4lidar_small20'
+lidar2image_ndx_path: '/media/arvc/DATOS/Juanjo/Datasets/benchmark_datasets//images4lidar_small20/lidar2image_ndx.pickle'
+train_method: 'minkloc'
+
+num_points: 4096
+quantization_size: 0.01
+normalize_pcd: True
+
+num_workers: 0
+batch_size: 2048 #2048
+batch_size_limit: 2048 #2048
+batch_expansion_rate: Null
+batch_expansion_th: Null
+batch_split_size: 64
+val_batch_size: 128
+
+optimizer: 'Adam' # Adam or AdamW
+initial_lr: 0.001
+scheduler: 'MultiStepLR' # MultiStepLR or CosineAnnealingLR or Null
+aug_mode: 1 # 1 if yes
+weight_decay: 0.0001
+loss: 'TruncatedSmoothAP'
+margin: Null
+tau1: 0.01
+positives_per_query: 4
+similarity: 'euclidean' # 'cosine' or 'euclidean'
+normalize_embeddings: False
+
+protocol: 'baseline' # baseline or refined
+baseline:
+  epochs: 4 #10 
+  scheduler_milestones: [2, 3] #[5, 8] 
+  train_file: training_queries_saliency.pickle
+  val_file: validation_queries_saliency.pickle
+
+refined:
+  epochs: 500
+  scheduler_milestones: [350, 450]
+  train_file: training_queries_refine.pickle
+  val_file: test_queries_baseline.pickle
+
+print:
+  model_info: True
+  number_of_parameters: True
+  debug: False
+
+evaluate:
+  # weights_path: '/home/arvc/Juanjo/develop/Multimodal-PlaceRecognition/weights/MultimodalMinkUNeXt_baseline_20240313_1404_final.pth'
+#  weights_path: '/home/arvc/Juanjo/develop/Multimodal-PlaceRecognition/weights/early_baseline_20240513_1653_final.pth'
+  # weights_path: '/home/arvc/Juanjo/develop/Crossmodal-PlaceRecognition/weights/Cosplace_resnet101_baseline_20250114_1744_final.pth'
+  weights_path: '/home/arvc/Juanjo/develop/Crossmodal-PlaceRecognition/weights/Cosplace_resnet101_baseline_20250423_1625_final.pth'
+  database: query2D_to_database3D_evaluation_database.pickle # 'query3D_to_database2D_evaluation_database.pickle'
+  query: query2D_to_database3D_evaluation_query.pickle # 'query3D_to_database2D_evaluation_query.pickle'
+  distance_threshold: 20 # meters
+
+

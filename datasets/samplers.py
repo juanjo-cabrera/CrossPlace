@@ -1,11 +1,10 @@
-# Code taken from MinkLoc3Dv2 repo: https://github.com/jac99/MinkLoc3Dv2.git
+# Adapted from MinkLoc3Dv2: https://github.com/jac99/MinkLoc3Dv2
 import random
 import copy
 from torch.utils.data import Sampler
 
 from datasets.base_datasets import TrainingDataset
 
-VERBOSE = False
 
 
 class ListDict(object):
@@ -44,49 +43,25 @@ class ListDict(object):
 
 
 class BatchSampler(Sampler):
-    # Sampler returning list of indices to form a mini-batch
-    # Samples elements in groups consisting of k=2 similar elements (positives)
-    # Batch has the following structure: item1_1, ..., item1_k, item2_1, ... item2_k, itemn_1, ..., itemn_k
-    def __init__(self, dataset: TrainingDataset, batch_size: int, batch_size_limit: int = None,
-                 batch_expansion_rate: float = None, max_batches: int = None):
-        if batch_expansion_rate is not None:
-            assert batch_expansion_rate > 1., 'batch_expansion_rate must be greater than 1'
-            assert batch_size <= batch_size_limit, 'batch_size_limit must be greater or equal to batch_size'
+    """Returns the indices of each mini-batch. Elements are sampled in groups of k=2 similar elements
+    (positives), so every batch looks like item1_1, item1_2, item2_1, item2_2, ... and contains, for
+    every element, at least one positive. Batches are re-generated every epoch."""
 
+    def __init__(self, dataset: TrainingDataset, batch_size: int):
         self.batch_size = batch_size
-        self.batch_size_limit = batch_size_limit
-        self.batch_expansion_rate = batch_expansion_rate
-        self.max_batches = max_batches
         self.dataset = dataset
         self.k = 2  # Number of positive examples per group must be 2
         if self.batch_size < 2 * self.k:
             self.batch_size = 2 * self.k
             print('WARNING: Batch too small. Batch size increased to {}.'.format(self.batch_size))
-
+        self.max_batches = None
         self.batch_idx = []     # Index of elements in each batch (re-generated every epoch)
-        self.elems_ndx = list(self.dataset.queries)    # List of point cloud indexes
+        self.elems_ndx = list(self.dataset.queries)
 
     def __iter__(self):
-        # Re-generate batches every epoch
         self.generate_batches()
         for batch in self.batch_idx:
             yield batch
-
-    def __len(self):
-        return len(self.batch_idx)
-
-    def expand_batch(self):
-        if self.batch_expansion_rate is None:
-            print('WARNING: batch_expansion_rate is None')
-            return
-
-        if self.batch_size >= self.batch_size_limit:
-            return
-
-        old_batch_size = self.batch_size
-        self.batch_size = int(self.batch_size * self.batch_expansion_rate)
-        self.batch_size = min(self.batch_size, self.batch_size_limit)
-        print('=> Batch size increased from: {} to {}'.format(old_batch_size, self.batch_size))
 
     def generate_batches(self):
         # Generate training/evaluation batches.

@@ -1,135 +1,56 @@
-# Code taken from MinkLoc3Dv2 repo: https://github.com/jac99/MinkLoc3Dv2.git
-
+# Adapted from MinkLoc3Dv2: https://github.com/jac99/MinkLoc3Dv2
 import numpy as np
-from typing import List
 import torch
 from torch.utils.data import DataLoader
-import MinkowskiEngine as ME
-from sklearn.neighbors import KDTree
-import sys
-import os
-# Get the current script's directory
-current_dir = os.path.dirname(os.path.abspath(__file__))
-# Get the parent directory by going one level up
-parent_dir = os.path.dirname(current_dir)
-# Add the parent directory to sys.path
-sys.path.append(parent_dir)
-from config import PARAMS 
-from datasets.quantization import quantizer
-from datasets.base_datasets import EvaluationTuple, TrainingDataset
-import torchvision.transforms as transforms
+
+from datasets.base_datasets import TrainingDataset, make_transform
+from datasets.kitti360 import get_training_tuples
 from datasets.samplers import BatchSampler
 
 
-
-
-def make_datasets(validation: bool = True):
-    # Create training and validation datasets
-    datasets = {}
-
-    # PoinNetVLAD datasets (RobotCar and Inhouse)
-    # PNV datasets have their own transform
-    datasets['train'] = TrainingDataset(PARAMS.dataset_folder, PARAMS.train_file,
-                                           transform=transforms.Compose([transforms.Resize((64, 1024)),
-                                                                      transforms.ToTensor()]))
-    if validation:
-        datasets['val'] = TrainingDataset(PARAMS.dataset_folder, PARAMS.val_file, transform=transforms.Compose([transforms.Resize((64, 1024)),
-                                                                      transforms.ToTensor()]))
-
-    return datasets
-
-
 def make_collate_fn(dataset: TrainingDataset, batch_split_size=None):
-    # quantizer: converts to polar (when polar coords are used) and quantizes
-    # batch_split_size: if not None, splits the batch into a list of multiple mini-batches with batch_split_size elems
+    """Stacks a batch and computes its positives / negatives masks.
+
+    positives_mask[i, j]: element j lies within the positive distance of element i (j != i)
+    negatives_mask[i, j]: element j lies beyond the negative distance of element i
+    If batch_split_size is set, images are returned as a list of chunks of that size.
+    """
     def collate_fn(data_list):
-        # Constructs a batch object
         imgs = [e[0] for e in data_list]
-        labels = [e[1] for e in data_list]
+        labels = np.array([e[1] for e in data_list])
+        positives_mask = np.stack([np.isin(labels, dataset.queries[l].positives) for l in labels])
+        negatives_mask = np.stack([~np.isin(labels, dataset.queries[l].non_negatives) for l in labels])
+        positives_mask = torch.from_numpy(positives_mask)
+        negatives_mask = torch.from_numpy(negatives_mask)
 
-
-        # Compute positives and negatives mask
-        positives_mask = [[in_sorted_array(e, dataset.queries[label].positives) for e in labels] for label in labels]
-        negatives_mask = [[not in_sorted_array(e, dataset.queries[label].non_negatives) for e in labels] for label in labels]
-        positives_mask = torch.tensor(positives_mask)
-        negatives_mask = torch.tensor(negatives_mask)
-
-   
         if batch_split_size is None or batch_split_size == 0:
-            batch = imgs
-
+            batch = torch.stack(imgs)
         else:
-            # Split the batch into chunks
-            batch = []
-            for i in range(0, len(imgs), batch_split_size):
-                minibatch = imgs[i:i + batch_split_size]      
-                batch.append(minibatch)
-
+            batch = [torch.stack(imgs[i:i + batch_split_size]) for i in range(0, len(imgs), batch_split_size)]
         return batch, positives_mask, negatives_mask
 
     return collate_fn
 
 
+def make_dataloaders(cfg, branch, validation=True):
+    channels = cfg.branch(branch)['channels']
+    transform = make_transform(cfg.model['image_size'])
+    t = cfg.train
 
-def make_dataloaders(validation=True):
-    """
-    Create training and validation dataloaders that return groups of k=2 similar elements
-    :param train_params:
-    :param model_params:
-    :return:
-    """
-    datasets = make_datasets(validation=validation)
-    dataloders = {}
-    train_sampler = BatchSampler(datasets['train'], batch_size=PARAMS.batch_size,
-                                 batch_size_limit=PARAMS.batch_size_limit,
-                                 batch_expansion_rate=PARAMS.batch_expansion_rate)
+    datasets = {'train': TrainingDataset(cfg.dataset_folder, get_training_tuples(cfg, branch, 'train'),
+                                         channels, transform)}
+    if validation:
+        datasets['val'] = TrainingDataset(cfg.dataset_folder, get_training_tuples(cfg, branch, 'val'),
+                                          channels, transform)
 
-    # Collate function collates items into a batch and applies a 'set transform' on the entire batch
-    train_collate_fn = make_collate_fn(datasets['train'], PARAMS.batch_split_size)
-    dataloders['train'] = DataLoader(datasets['train'], batch_sampler=train_sampler,
-                                     collate_fn=train_collate_fn, num_workers=PARAMS.num_workers,
-                                     pin_memory=True)
-    if validation and 'val' in datasets:
-        val_collate_fn = make_collate_fn(datasets['val'], PARAMS.batch_split_size)
-        val_sampler = BatchSampler(datasets['val'], batch_size=PARAMS.val_batch_size)
-        # Collate function collates items into a batch and applies a 'set transform' on the entire batch
-        # Currently validation dataset has empty set_transform function, but it may change in the future
-        dataloders['val'] = DataLoader(datasets['val'], batch_sampler=val_sampler, collate_fn=val_collate_fn,
-                                       num_workers=PARAMS.num_workers, pin_memory=True)
-
-    return dataloders
-
-
-def filter_query_elements(query_set: List[EvaluationTuple], map_set: List[EvaluationTuple],
-                          dist_threshold: float) -> List[EvaluationTuple]:
-    # Function used in evaluation dataset generation
-    # Filters out query elements without a corresponding map element within dist_threshold threshold
-    map_pos = np.zeros((len(map_set), 2), dtype=np.float32)
-    for ndx, e in enumerate(map_set):
-        map_pos[ndx] = e.position
-
-    # Build a kdtree
-    kdtree = KDTree(map_pos)
-
-    filtered_query_set = []
-    count_ignored = 0
-    for ndx, e in enumerate(query_set):
-        position = e.position.reshape(1, -1)
-        nn = kdtree.query_radius(position, dist_threshold, count_only=True)[0]
-        if nn > 0:
-            filtered_query_set.append(e)
-        else:
-            count_ignored += 1
-
-    print(f"{count_ignored} query elements ignored - not having corresponding map element within {dist_threshold} [m] "
-          f"radius")
-    return filtered_query_set
-
-
-def in_sorted_array(e: int, array: np.ndarray) -> bool:
-    pos = np.searchsorted(array, e)
-    if pos == len(array) or pos == -1:
-        return False
-    else:
-        return array[pos] == e
-
+    loaders = {}
+    sampler = BatchSampler(datasets['train'], batch_size=t['batch_size'])
+    loaders['train'] = DataLoader(datasets['train'], batch_sampler=sampler,
+                                  collate_fn=make_collate_fn(datasets['train'], t['batch_split_size']),
+                                  num_workers=t['num_workers'], pin_memory=True)
+    if validation:
+        sampler = BatchSampler(datasets['val'], batch_size=t['val_batch_size'])
+        loaders['val'] = DataLoader(datasets['val'], batch_sampler=sampler,
+                                    collate_fn=make_collate_fn(datasets['val'], t['batch_split_size']),
+                                    num_workers=t['num_workers'], pin_memory=True)
+    return loaders

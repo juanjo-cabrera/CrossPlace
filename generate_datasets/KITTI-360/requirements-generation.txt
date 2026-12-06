@@ -1,0 +1,34 @@
+# Env A — optional regeneration of the modality images from raw KITTI-360.
+# Versions of the environment the released data was produced with (Python 3.8.10, CUDA 11.8).
+#
+#   python3.8 -m venv crossplace-gen && source crossplace-gen/bin/activate
+#   pip install -r generate_datasets/KITTI-360/requirements-generation.txt
+#   # MinkowskiEngine 0.5.4 must be compiled against the same torch/CUDA (only step 7 uses it):
+#   #   https://github.com/NVIDIA/MinkowskiEngine#installation
+#   #   export CUDA_HOME=/usr/local/cuda-11.8
+#   #   pip install -U git+https://github.com/NVIDIA/MinkowskiEngine --no-deps \
+#   #       --install-option="--blas=openblas" --install-option="--force_cuda"
+--extra-index-url https://download.pytorch.org/whl/cu118
+torch==2.0.0+cu118
+torchvision==0.15.1+cu118
+numpy==1.24.4
+opencv-python==4.8.1.78
+Pillow==9.5.0
+scipy==1.10.1
+scikit-image==0.21.0
+scikit-learn==1.3.0
+matplotlib==3.5.3
+pandas==1.5.2
+PyYAML==6.0.2
+tqdm==4.65.0
+numba==0.58.1
+open3d==0.17.0
+transformers==4.46.3          # SegFormer-B5 (Cityscapes)
+# LaMa (big-lama) dependencies
+omegaconf==2.3.0
+kornia==0.5.0
+pytorch-lightning==1.2.9
+albumentations==0.5.2
+easydict==1.9
+webdataset==0.2.86
+tabulate==0.9.0

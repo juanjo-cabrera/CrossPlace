@@ -2,7 +2,6 @@
 # Implemented as per "Recall@k Surrogate Loss with Large Batches and Similarity Mixup" paper
 # but only the fixed number of the closest positives is considered
 
-import numpy as np
 import torch
 
 
@@ -33,7 +32,7 @@ class TruncatedSmoothAP:
 
         # Find the positives_per_query closest positives for each query
         s_positives = s_qz.detach().clone()
-        s_positives.masked_fill_(torch.logical_not(positives_mask), np.NINF)
+        s_positives.masked_fill_(torch.logical_not(positives_mask), float("-inf"))
         #closest_positives_ndx = torch.argmax(s_positives, dim=1).view(-1, 1)  # Indices of closests positives for each query
         closest_positives_ndx = torch.topk(s_positives, k=self.positives_per_query, dim=1, largest=True, sorted=True)[1]
         # closest_positives_ndx is (batch_size, positives_per_query)  with positives_per_query closest positives

@@ -1,0 +1,13 @@
+# Env B — training and evaluation (no MinkowskiEngine needed). Same PyTorch build as the paper.
+#   conda create -n crossplace python=3.10 -y && conda activate crossplace
+#   pip install -r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu118
+torch==2.0.0+cu118
+torchvision==0.15.1+cu118
+numpy<2          # torch 2.0.0 is built against the NumPy 1.x ABI
+pillow
+scikit-learn
+pandas
+pyyaml
+tqdm
+wandb            # optional, only with `train.py --wandb`

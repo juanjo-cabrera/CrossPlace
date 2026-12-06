@@ -1,0 +1,12 @@
+# Configuration of the (optional) KITTI-360 modality generation pipeline — Env A only.
+# Paths to the raw KITTI-360 download and to the external tools.
+
+# Raw KITTI-360 root: data_2d_raw/<seq>/image_0{2,3}, data_3d_raw/<seq>/velodyne_points,
+# data_poses/<seq>/{poses.txt,cam0_to_world.txt}, calibration/. Outputs are written inside it.
+dataset_folder: '/PATH/TO/KITTI-360'
+cuda_device: 'cuda:0'
+
+lama_path: '/PATH/TO/lama'                         # https://github.com/advimman/lama (+ big-lama/ weights)
+depth_anything_v2_path: '/PATH/TO/Depth-Anything-V2'  # + depth_anything_v2_vitl.pth inside
+minkunet_path: '/PATH/TO/MinkUNet'                 # folder providing the MinkUNet34C model definition
+minkunet_weights_path: '/PATH/TO/minkunet_weights.pth'

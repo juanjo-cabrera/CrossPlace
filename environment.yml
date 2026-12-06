@@ -1,0 +1,11 @@
+# Env B — training and evaluation (no MinkowskiEngine needed).
+#   conda env create -f environment.yml
+#   conda activate crossplace
+name: crossplace
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - -r requirements.txt
